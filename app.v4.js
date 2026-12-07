@@ -166,8 +166,8 @@ function resultScreen() {
     <div class="results">
       ${receipt('あなたの買い物', player)}
       <div>
-        ${solutions.length > 1 ? '<button id="next-solution" class="primary" aria-controls="solution">次の最適解 →</button><p id="solution-position" class="selection" role="status">1 / ' + solutions.length + ' 件</p>' : ''}
         <div id="solution">${receipt('最適解', best)}</div>
+        ${solutions.length > 1 ? '<button id="next-solution" class="primary" aria-controls="solution">次の最適解 →</button><p id="solution-position" class="selection" role="status">1 / ' + solutions.length + ' 件</p>' : ''}
       </div>
     </div>
     <section class="panel coupon-review">
@@ -185,6 +185,7 @@ function resultScreen() {
     solutionIndex = (solutionIndex + 1) % solutions.length;
     app.querySelector('#solution').innerHTML = receipt('最適解', solutions[solutionIndex]);
     app.querySelector('#solution-position').textContent = (solutionIndex + 1) + ' / ' + solutions.length + ' 件';
+    app.querySelector('#solution h2').scrollIntoView({block: 'start'});
   });
 }
 

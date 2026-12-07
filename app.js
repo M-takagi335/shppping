@@ -132,11 +132,14 @@ function failureReason(detail) {
   return (coupon.category || '商品') + ' ' + count + '点 ／ 必要数 ' + coupon.count + '点';
 }
 
+function receiptItem(item) {
+  return `<li><span>${item.icon} ${item.name}<small>${item.category}</small></span><b>${yen(item.price)}</b></li>`;
+}
+
 function receipt(title, result) {
   return `<section class="panel receipt"><h2>${title}</h2>
     <h3>商品</h3>
-    ${result.products.length ? '<ul class="receipt-list">' + result.products.map(item => `
-      <li><span>${item.icon} ${item.name}</span><b>${yen(item.price)}</b></li>`).join('') + '</ul>' : '<p class="muted">商品なし</p>'}
+    ${result.products.length ? '<ul class="receipt-list">' + result.products.map(receiptItem).join('') + '</ul>' : '<p class="muted">商品なし</p>'}
     <h3>クーポン</h3>
     ${result.details.length ? '<ul class="receipt-list">' + result.details.map(detail => `
       <li><span>${couponValue(detail.coupon)}<small>${couponCondition(detail.coupon)}</small>
@@ -158,7 +161,7 @@ function resultScreen() {
     </div>
     <div class="results">${receipt('あなたの買い物', player)}${receipt('最適解', best)}</div>
     <details class="panel price-list"${visiblePrices ? '' : ' open'}><summary>今回の商品棚の価格一覧</summary>
-      <ul class="receipt-list">${round.products.map(item => '<li><span>' + item.name + '</span><b>' + yen(item.price) + '</b></li>').join('')}</ul>
+      <ul class="receipt-list">${round.products.map(receiptItem).join('')}</ul>
     </details>
     <button id="restart" class="primary again">もう一度遊ぶ <span aria-hidden="true">↻</span></button>`);
   app.querySelector('#restart').addEventListener('click', startScreen);

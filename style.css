@@ -72,7 +72,7 @@ dd { margin: 0; font-weight: 800; white-space: nowrap; }
 .receipt-list { list-style: none; padding: 0; margin: 0; }
 .receipt-list li { border-bottom: 1px solid var(--line); }
 .receipt-list b { white-space: nowrap; }
-.price-list { margin: 1rem 0; }
+.coupon-review, .price-list { margin: 1rem 0; }
 .price-list summary { font-weight: 750; }
 .again { max-width: 320px; }
 @media (max-width: 720px) {

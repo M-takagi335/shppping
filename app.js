@@ -160,6 +160,12 @@ function resultScreen() {
       <p>元値合計の差は <strong>${yen(Math.abs(gap))}</strong>${gap < 0 ? '（あなたの元値合計は予算超過）' : ''}。</p>
     </div>
     <div class="results">${receipt('あなたの買い物', player)}${receipt('最適解', best)}</div>
+    <section class="panel coupon-review">
+      <h2>今回出たクーポン</h2>
+      <ul class="receipt-list">${round.coupons.map(coupon => `
+        <li><span><strong>${couponValue(coupon)}</strong><small>${couponCondition(coupon)}</small></span></li>`).join('')}
+      </ul>
+    </section>
     <details class="panel price-list"${visiblePrices ? '' : ' open'}><summary>今回の商品棚の価格一覧</summary>
       <ul class="receipt-list">${round.products.map(receiptItem).join('')}</ul>
     </details>

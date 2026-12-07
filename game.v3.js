@@ -36,6 +36,14 @@ const ShoppingGame = (() => {
     {count: 1, rate: 5},
     {category: '日用品', count: 1, rate: 15, cap: 200},
   ].map((coupon, id) => ({id, ...coupon}));
+  const advancedCoupons = [
+    {count: 5, flat: 250},
+    {categoryCount: 3, flat: 200},
+    {requiredCategories: ['食品', '飲料'], flat: 150},
+    {highestPrice: true, count: 1, rate: 20, cap: 250},
+    {min: 3300, flat: 350},
+    {requiredCategories: ['日用品', '文房具'], flat: 150},
+  ].map((coupon, index) => ({id: coupons.length + index, advanced: true, ...coupon}));
 
   function sample(items, size, random) {
     const shuffled = [...items];
@@ -46,18 +54,22 @@ const ShoppingGame = (() => {
     return shuffled.slice(0, size);
   }
 
-  function createRound(random = Math.random) {
+  function createRound(random = Math.random, difficulty = 'normal') {
     const items = [
       ...sample(catalog.filter(item => item.min <= 300), 3, random),
       ...sample(catalog.filter(item => item.min >= 350 && item.max <= 800), 4, random),
       ...sample(catalog.filter(item => item.min >= 900), 3, random),
     ];
-    return {
-      products: sample(items, items.length, random).map(({min, max, ...item}) => ({
-        ...item, price: min + 50 * Math.floor(random() * ((max - min) / 50 + 1)),
-      })),
-      coupons: sample(coupons, 5, random),
-    };
+    const products = sample(items, items.length, random).map(({min, max, ...item}) => ({
+      ...item, price: min + 50 * Math.floor(random() * ((max - min) / 50 + 1)),
+    }));
+    if (difficulty !== 'hard') return {products, coupons: sample(coupons, 5, random)};
+
+    const eligible = calculate(products, advancedCoupons).details
+      .filter(detail => detail.applicable).map(detail => detail.coupon);
+    const guaranteed = sample(eligible, 2, random);
+    const remaining = [...coupons, ...eligible.filter(coupon => !guaranteed.includes(coupon))];
+    return {products, coupons: sample([...guaranteed, ...sample(remaining, 3, random)], 5, random)};
   }
 
   function calculate(products, selectedCoupons) {
@@ -65,11 +77,18 @@ const ShoppingGame = (() => {
     const details = selectedCoupons.map(coupon => {
       const eligible = coupon.category ? products.filter(item => item.category === coupon.category) : products;
       const amount = coupon.category ? eligible.reduce((sum, item) => sum + item.price, 0) : total;
-      const applicable = amount >= (coupon.min ?? 0) && eligible.length >= (coupon.count ?? 0);
+      const categoryCount = coupon.categoryCount
+        ? new Set(eligible.map(item => item.category)).size : 0;
+      const missingCategories = coupon.requiredCategories?.filter(category =>
+        !eligible.some(item => item.category === category)) ?? [];
+      const applicable = amount >= (coupon.min ?? 0) && eligible.length >= (coupon.count ?? 0) &&
+        categoryCount >= (coupon.categoryCount ?? 0) && missingCategories.length === 0;
+      const discountBase = coupon.highestPrice
+        ? eligible.reduce((highest, item) => Math.max(highest, item.price), 0) : amount;
       const discount = applicable
-        ? Math.min(coupon.cap ?? Infinity, coupon.flat ?? Math.floor(amount * coupon.rate / 100))
+        ? Math.min(coupon.cap ?? Infinity, coupon.flat ?? Math.floor(discountBase * coupon.rate / 100))
         : 0;
-      return {coupon, applicable, discount, amount, count: eligible.length};
+      return {coupon, applicable, discount, amount, count: eligible.length, categoryCount, missingCategories};
     });
     const discount = Math.min(total, details.reduce((sum, item) => sum + item.discount, 0));
     const payment = total - discount;

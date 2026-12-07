@@ -4,6 +4,7 @@ const game = ShoppingGame;
 const app = document.querySelector('#app');
 const yen = value => '¥' + value.toLocaleString('ja-JP');
 let visiblePrices = true;
+let difficulty = 'normal';
 let round;
 let productIds;
 let couponIds;
@@ -15,6 +16,9 @@ function couponValue(coupon) {
 function couponCondition(coupon) {
   const target = coupon.category || 'お買い物';
   const limit = coupon.cap ? ' · 上限 ' + yen(coupon.cap) : '';
+  if (coupon.categoryCount) return coupon.categoryCount + 'カテゴリ以上から購入';
+  if (coupon.requiredCategories) return coupon.requiredCategories.join('・') + 'を各1点以上購入';
+  if (coupon.highestPrice) return '元値が一番高い商品1点が対象' + limit;
   if (coupon.min) return target + 'の合計 ' + yen(coupon.min) + '以上' + limit;
   if (coupon.count > 1) return target + ' ' + coupon.count + '点以上' + limit;
   return target + 'の合計が対象' + limit;
@@ -33,6 +37,12 @@ function startScreen() {
       <h1 tabindex="-1">3,000円で、<br>どこまで買える？</h1>
       <p>クーポンを最大2枚使って、予算内で買える商品の<br class="desktop">元値合計をできるだけ大きくしよう。</p>
       <form>
+        <fieldset><legend>難易度</legend>
+          <label><input type="radio" name="difficulty" value="normal" ${difficulty === 'normal' ? 'checked' : ''}>
+            <span><strong>普通</strong><small>定番のクーポンで遊ぶ</small></span></label>
+          <label><input type="radio" name="difficulty" value="hard" ${difficulty === 'hard' ? 'checked' : ''}>
+            <span><strong>難しい</strong><small>買い回り・セット割などが登場</small></span></label>
+        </fieldset>
         <fieldset><legend>プレイ中の価格表示</legend>
           <label><input type="radio" name="prices" value="show" ${visiblePrices ? 'checked' : ''}>
             <span><strong>料金表示あり</strong><small>価格と残額を見ながら選ぶ</small></span></label>
@@ -44,8 +54,10 @@ function startScreen() {
     </section>`);
   app.querySelector('form').addEventListener('submit', event => {
     event.preventDefault();
-    visiblePrices = new FormData(event.currentTarget).get('prices') === 'show';
-    round = game.createRound();
+    const settings = new FormData(event.currentTarget);
+    visiblePrices = settings.get('prices') === 'show';
+    difficulty = settings.get('difficulty');
+    round = game.createRound(Math.random, difficulty);
     productIds = new Set();
     couponIds = new Set();
     shoppingScreen();
@@ -54,7 +66,7 @@ function startScreen() {
 
 function shoppingScreen() {
   showPage(`
-    <div class="heading"><p class="mode">${visiblePrices ? '料金表示あり' : '料金表示なし'}</p>
+    <div class="heading"><p class="mode">${difficulty === 'hard' ? '難しい' : '普通'} · ${visiblePrices ? '料金表示あり' : '料金表示なし'}</p>
       <h1 tabindex="-1">買い物をしよう</h1></div>
     <div class="shop">
       <section class="products"><h2>商品棚 <span>10点</span></h2>
@@ -125,6 +137,9 @@ function updateCart() {
 
 function failureReason(detail) {
   const {coupon, amount, count} = detail;
+  if (coupon.categoryCount) return detail.categoryCount + 'カテゴリ ／ 必要数 ' + coupon.categoryCount + 'カテゴリ';
+  if (coupon.requiredCategories) return detail.missingCategories.join('・') + 'が未選択';
+  if (coupon.highestPrice) return '商品を1点以上選択してください';
   const target = coupon.category || '商品の';
   if (coupon.min && amount < coupon.min) {
     return target + '合計 ' + yen(amount) + ' ／ 必要額 ' + yen(coupon.min);

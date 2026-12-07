@@ -76,26 +76,29 @@ const ShoppingGame = (() => {
     return {products, details, total, discount, payment, balance: budget - payment};
   }
 
-  function solve(round) {
+  function solveAll(round) {
     const options = [[]];
     round.coupons.forEach((coupon, i) => {
       options.push([coupon]);
       round.coupons.slice(i + 1).forEach(other => options.push([coupon, other]));
     });
-    let best = calculate([], []);
+    let bestTotal = 0;
+    let solutions = [calculate([], [])];
     for (let mask = 1; mask < 2 ** round.products.length; mask++) {
       const products = round.products.filter((_, index) => mask & (1 << index));
       for (const option of options) {
         const result = calculate(products, option);
         if (result.balance < 0 || result.details.some(detail => !detail.applicable)) continue;
-        if (result.total > best.total || (result.total === best.total &&
-            (result.payment < best.payment || (result.payment === best.payment &&
-              result.details.length < best.details.length)))) best = result;
+        if (result.total > bestTotal) {
+          bestTotal = result.total;
+          solutions = [];
+        }
+        if (result.total === bestTotal) solutions.push(result);
       }
     }
-    return best;
+    return solutions.sort((a, b) => a.payment - b.payment || a.details.length - b.details.length);
   }
 
-  return {budget, createRound, calculate, solve};
+  return {budget, createRound, calculate, solveAll};
 })();
 if (typeof module !== 'undefined') module.exports = ShoppingGame;

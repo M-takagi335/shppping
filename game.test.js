@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
-const {calculate, createRound, solve} = require('./game.js');
+const {calculate, createRound, solveAll} = require('./game.v2.js');
 
 const product = (price, category = '食品') => ({price, category});
 
@@ -29,10 +29,21 @@ test('solver maximizes original price and breaks ties by lower payment', () => {
   const products = [product(1500), product(1500, '日用品'), product(400, '飲料')];
   const coupons = [{min: 3000, flat: 150}, {category: '飲料', min: 400, flat: 200},
     {category: '食品', min: 1550, flat: 500}, {min: 3000, flat: 300}];
-  const result = solve({products, coupons});
+  const [result] = solveAll({products, coupons});
   assert.equal(result.total, 3400);
   assert.equal(result.payment, 2900);
   assert.deepEqual(result.details.map(item => item.coupon), [coupons[1], coupons[3]]);
+});
+
+test('all budget-valid ties are returned, including alternate coupons for the same basket', () => {
+  const products = [product(1500), product(1500), product(1600, '飲料')];
+  const coupons = [{min: 3100, flat: 100}, {min: 3100, flat: 200}, {count: 3, flat: 500}];
+  const solutions = solveAll({products, coupons});
+  assert.deepEqual(solutions.map(({total, payment}) => [total, payment]),
+    [[3100, 2800], [3100, 2800], [3100, 2900], [3100, 2900], [3100, 3000], [3100, 3000]]);
+  assert.equal(solutions[0].products[0], products[0]);
+  assert.equal(solutions[1].products[0], products[1]);
+  assert.equal(solveAll({products: [product(3000)], coupons: []}).length, 1);
 });
 
 function reference(products, coupons) {
@@ -77,9 +88,11 @@ test('200 seeded rounds match an independent solver and maintain price balance',
       products.filter(item => item.price >= 350 && item.price <= 800).length,
       products.filter(item => item.price >= 900).length], [3, 4, 3]);
     assert.ok(products.every(item => item.price >= 100 && item.price <= 1500 && item.price % 50 === 0));
-    const best = solve(round);
+    const [best, ...alternatives] = solveAll(round);
     assert.deepEqual([best.total, best.payment], reference(products, coupons));
     assert.ok(best.balance >= 0 && best.details.length <= 2 && best.details.every(detail => detail.applicable));
+    assert.ok(alternatives.every(result => result.total === best.total &&
+      result.balance >= 0 && result.details.every(detail => detail.applicable)));
     scores.add(best.total);
     if (best.total > 3000) couponRounds++;
   }

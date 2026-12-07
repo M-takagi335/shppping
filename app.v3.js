@@ -150,14 +150,18 @@ function receipt(title, result) {
 
 function resultScreen() {
   const player = currentResult();
-  const best = game.solve(round);
+  const solutions = game.solveAll(round);
+  const [best] = solutions;
   const gap = best.total - player.total;
+  let solutionIndex = 0;
   showPage(`
     <div class="heading"><p class="mode ${player.balance < 0 ? 'negative' : ''}">${player.balance < 0 ? '失敗 · 予算オーバー' : '成功 · 予算内'}</p>
       <h1 tabindex="-1">買い物の結果</h1></div>
     <div class="comparison">
       <p>この組み合わせなら、元値合計 <strong>${yen(best.total)}</strong> 分の商品を購入できました！</p>
-      <p>元値合計の差は <strong>${yen(Math.abs(gap))}</strong>${gap < 0 ? '（あなたの元値合計は予算超過）' : ''}。</p>
+      <p>${gap === 0 && player.balance >= 0 ? '<strong>最適解達成！</strong>' :
+        '元値合計の差は <strong>' + yen(Math.abs(gap)) + '</strong>' +
+        (gap < 0 ? '（あなたの元値合計は予算超過）' : '') + '。'}</p>
     </div>
     <section class="panel coupon-review">
       <h2>今回出たクーポン</h2>
@@ -165,12 +169,23 @@ function resultScreen() {
         <li><span><strong>${couponValue(coupon)}</strong><small>${couponCondition(coupon)}</small></span></li>`).join('')}
       </ul>
     </section>
-    <div class="results">${receipt('あなたの買い物', player)}${receipt('最適解', best)}</div>
+    <div class="results">
+      ${receipt('あなたの買い物', player)}
+      <div>
+        ${solutions.length > 1 ? '<button id="next-solution" class="primary" aria-controls="solution">次の最適解 →</button><p id="solution-position" class="selection" role="status">1 / ' + solutions.length + ' 件</p>' : ''}
+        <div id="solution">${receipt('最適解', best)}</div>
+      </div>
+    </div>
     <details class="panel price-list"${visiblePrices ? '' : ' open'}><summary>今回の商品棚の価格一覧</summary>
       <ul class="receipt-list">${round.products.map(receiptItem).join('')}</ul>
     </details>
     <button id="restart" class="primary again">もう一度遊ぶ <span aria-hidden="true">↻</span></button>`);
   app.querySelector('#restart').addEventListener('click', startScreen);
+  app.querySelector('#next-solution')?.addEventListener('click', () => {
+    solutionIndex = (solutionIndex + 1) % solutions.length;
+    app.querySelector('#solution').innerHTML = receipt('最適解', solutions[solutionIndex]);
+    app.querySelector('#solution-position').textContent = (solutionIndex + 1) + ' / ' + solutions.length + ' 件';
+  });
 }
 
 startScreen();

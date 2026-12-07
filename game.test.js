@@ -1,0 +1,88 @@
+'use strict';
+const assert = require('node:assert/strict');
+const {test} = require('node:test');
+const {calculate, createRound, solve} = require('./game.js');
+
+const product = (price, category = '食品') => ({price, category});
+
+test('thresholds use original category totals, with cap and flooring', () => {
+  const options = [{category: '食品', min: 550, rate: 15, cap: 80}, {min: 1550, flat: 150}];
+  const result = calculate([product(550), product(1000, '日用品')], options);
+  assert.deepEqual(result.details.map(item => item.discount), [80, 150]);
+  assert.equal(result.payment, 1320);
+  assert.equal(calculate([product(150)], [{rate: 5}]).discount, 7);
+});
+
+test('unmet category and count conditions are reported', () => {
+  const result = calculate([product(500), product(600, '飲料')],
+    [{category: '食品', count: 2, flat: 100}, {category: '食品', min: 550, rate: 10}]);
+  assert.deepEqual(result.details.map(item => [item.applicable, item.discount]), [[false, 0], [false, 0]]);
+});
+
+test('payment floor and exact budget boundary', () => {
+  assert.equal(calculate([product(100)], [{flat: 150}, {flat: 100}]).payment, 0);
+  assert.equal(calculate([product(3000)], []).balance, 0);
+  assert.equal(calculate([product(3050)], []).balance, -50);
+});
+
+test('solver maximizes original price and breaks ties by lower payment', () => {
+  const products = [product(1500), product(1500, '日用品'), product(400, '飲料')];
+  const coupons = [{min: 3000, flat: 150}, {category: '飲料', min: 400, flat: 200},
+    {category: '食品', min: 1550, flat: 500}, {min: 3000, flat: 300}];
+  const result = solve({products, coupons});
+  assert.equal(result.total, 3400);
+  assert.equal(result.payment, 2900);
+  assert.deepEqual(result.details.map(item => item.coupon), [coupons[1], coupons[3]]);
+});
+
+function reference(products, coupons) {
+  let bestTotal = 0;
+  let bestPayment = 0;
+  function visit(index, basket, total) {
+    if (index < products.length) {
+      visit(index + 1, basket, total);
+      const item = products[index];
+      visit(index + 1, [...basket, item], total + item.price);
+      return;
+    }
+    const discounts = coupons.map(coupon => {
+      const eligible = basket.filter(item => !coupon.category || item.category === coupon.category);
+      const subtotal = eligible.reduce((sum, item) => sum + item.price, 0);
+      if (subtotal < (coupon.min ?? 0) || eligible.length < (coupon.count ?? 0)) return 0;
+      return Math.min(coupon.cap ?? Infinity, coupon.flat ?? Math.trunc(subtotal * coupon.rate / 100));
+    }).sort((a, b) => b - a);
+    const payment = Math.max(0, total - discounts[0] - discounts[1]);
+    if (payment <= 3000 && (total > bestTotal || (total === bestTotal && payment < bestPayment))) {
+      bestTotal = total;
+      bestPayment = payment;
+    }
+  }
+  visit(0, [], 0);
+  return [bestTotal, bestPayment];
+}
+
+test('200 seeded rounds match an independent solver and maintain price balance', () => {
+  let state = 20261207;
+  const random = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+  const scores = new Set();
+  let couponRounds = 0;
+  for (let i = 0; i < 200; i++) {
+    const round = createRound(random);
+    const {products, coupons} = round;
+    assert.equal(products.length, 10);
+    assert.equal(coupons.length, 5);
+    assert.equal(new Set(products.map(item => item.id)).size, 10);
+    assert.equal(new Set(coupons.map(item => item.id)).size, 5);
+    assert.deepEqual([products.filter(item => item.price <= 300).length,
+      products.filter(item => item.price >= 350 && item.price <= 800).length,
+      products.filter(item => item.price >= 900).length], [3, 4, 3]);
+    assert.ok(products.every(item => item.price >= 100 && item.price <= 1500 && item.price % 50 === 0));
+    const best = solve(round);
+    assert.deepEqual([best.total, best.payment], reference(products, coupons));
+    assert.ok(best.balance >= 0 && best.details.length <= 2 && best.details.every(detail => detail.applicable));
+    scores.add(best.total);
+    if (best.total > 3000) couponRounds++;
+  }
+  assert.ok(scores.size > 5);
+  assert.ok(couponRounds >= 180);
+});
